@@ -29,8 +29,7 @@ serial = seed_and_get_module_serial_num(seed)
 dae = DAE(DAE_Config(latents_img_brightness=1,
                      latents_img_contrast=1,
                      latents_img_saturation=1.8,
-                     latents_img_gamma=2,
-                     num_recon_logvars=0))
+                     latents_img_gamma=2))
 
 dae.config.serial_num = serial
 print_module_info(dae, "dae")

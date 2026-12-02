@@ -95,7 +95,7 @@ class DAE_Config(DualDiffusionDAEConfig):
     mlp_groups: int        = 2               # Number of groups for the MLPs.
     emb_linear_groups: int = 1
 
-    num_recon_logvars: int = 1
+    num_recon_logvars: int = 0
 
 class Block(torch.nn.Module):
 
@@ -131,17 +131,15 @@ class Block(torch.nn.Module):
         self.clip_act = clip_act
         self.mlp_groups = mlp_groups
 
-        if resample_mode != "keep":
-            if flavor == "enc" and use_filtered_downsample == True:
-                assert resample_mode == "down"
-                self.downsample = FilteredDownsample2D(k_size=16, beta=6.95)
-            else:
-                self.downsample = None
-
+        if resample_mode != "keep" and flavor == "enc":
             self.downsample_residual_balance = torch.nn.Parameter(torch.zeros([]))
         else:
-            self.downsample = None
             self.downsample_residual_balance = None
+
+        if resample_mode != "keep" and flavor == "enc" and use_filtered_downsample == True:
+            self.downsample = FilteredDownsample2D(k_size=16, beta=6.95)
+        else:
+            self.downsample = None
 
         self.conv_res0 = MPConv(out_channels, out_channels * mlp_multiplier, kernel=(3,3), groups=mlp_groups)
         self.conv_res1 = MPConv(out_channels * mlp_multiplier, out_channels, kernel=(3,3), groups=mlp_groups)
