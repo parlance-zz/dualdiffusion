@@ -22,7 +22,6 @@
 
 from dataclasses import dataclass
 from typing import Union, Optional, Any
-from copy import deepcopy
 
 import torch
 
@@ -52,7 +51,6 @@ def random_stereo_augmentation(x: torch.Tensor) -> torch.Tensor:
 class DiffusionDecoder_Trainer_Config(ModuleTrainerConfig):
 
     ddecp: dict[str, Any]
-    unet: dict[str, Any]
     sigreg: dict[str, Any]
     mss_1d: dict[str, Any]
     mss_2d: dict[str, Any]
@@ -77,17 +75,6 @@ class DiffusionDecoder_Trainer_Config(ModuleTrainerConfig):
     mss_2d_loss_weight: float = 0.2
     mss_2d_leak_pow: float    = 1
     mss_2d_leak_steps: int    = 500
-
-    #unet_loss_start_weight: float = 0
-    #unet_loss_start_steps: int    = 0
-    #unet_loss_weight: float       = 0.1
-    #unet_loss_warmup_steps: int   = 1000
-
-    use_cycle_loss: bool = False
-    cycle_loss_start_weight: float = 0
-    cycle_loss_start_steps: int    = 0
-    cycle_loss_weight: float       = 0.1
-    cycle_loss_warmup_steps: int   = 1000
     
     use_ddecp_loss: bool = True,
 
@@ -128,10 +115,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
                 assert self.ddecp.config.last_global_step > 0
                 self.train_ddecp = True
 
-            if config.use_cycle_loss == True:
-                self.dae_copy: DAE = deepcopy(trainer.pipeline.dae)
-                self.dae_copy = self.dae_copy.to(device=trainer.accelerator.device, dtype=torch.bfloat16).eval()
-
         self.format: MS_MDCT_DualFormat = trainer.pipeline.format.to(self.trainer.accelerator.device)
 
         if trainer.config.enable_model_compilation:
@@ -141,9 +124,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
                 self.dae.compile(**trainer.config.compile_params)
             if self.ddecp is not None:
                 self.ddecp.compile(**trainer.config.compile_params)
-
-            if config.use_cycle_loss == True and self.train_dae == True:
-                self.dae_copy.compile(**trainer.config.compile_params)
 
         if self.train_dae == True:
             self.logger.info(f"Latents KL loss weight: {self.config.latents_kl_loss_weight} (warmup steps: {self.config.latents_kl_warmup_steps})")
@@ -155,19 +135,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
             if config.use_mss_2d_loss == True:
                 self.mss_2d = MSSLoss2D(MSSLoss2DConfig(**config.mss_2d), device=trainer.accelerator.device)
                 self.logger.info(f"MSS-2D config: {dict_str(self.mss_2d.config.__dict__)}")
-
-            if config.use_cycle_loss == True:
-                self.logger.info(f"Cycle loss (start weight: {self.config.cycle_loss_weight}) (start steps: {self.config.cycle_loss_start_steps})")
-                self.logger.info(f"(weight: {self.config.cycle_loss_weight}) (warmup steps: {self.config.cycle_loss_warmup_steps})")
-            
-            """
-            if self.dae.config.unet is not None:
-                self.logger.info(f"DAE UNet-LDM trainer (start loss weight: {self.config.unet_loss_start_weight}) (delayed start steps:{self.config.unet_loss_start_steps})"
-                                f" (loss weight: {self.config.unet_loss_weight}) (warmup steps: {self.config.unet_loss_warmup_steps}):")
-                self.unet_trainer = UNetTrainer(UNetTrainerConfig(**config.unet), trainer, self.dae.unet, "unet")
-            else:
-                self.unet_trainer = None
-            """
         
         if self.train_ddecp == True:
             self.logger.info(f"DDEC-P trainer:")
@@ -191,11 +158,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
         
         if self.train_ddecp == True:
             self.ddecp_trainer.init_batch(validation)
-        #if self.train_dae == True and self.unet_trainer is not None:
-        #    self.unet_trainer.init_batch(validation)
-
-        if self.config.use_cycle_loss == True and self.train_dae == True:
-            self.dae_copy.load_state_dict(self.dae.state_dict())
 
         return None
     
@@ -229,28 +191,9 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
 
         if self.train_dae == True:
 
-            """
-            dae_batch_sigma = self.unet_trainer.get_batch_sigma() if self.unet_trainer is not None else None
-            latents, ddec_cond, dae_recon_logvars, dae_cycle_loss = self.trainer.get_ddp_module(self.dae)(ms_psd_scaled, audio_embeddings, batch_sigma=dae_batch_sigma)
-
-            if self.unet_trainer is not None:
-                if self.unet_trainer.config.num_loss_buckets > 0:
-                    self.unet_trainer.unet_loss_buckets.log_buckets(bucket_log_loss, dae_unet_batch_sigma)
-            """
-
             latents, ddec_cond, dae_recon_logvars, target_latents_loss = self.trainer.get_ddp_module(self.dae)(ms_psd_scaled, audio_embeddings, return_target_latents_loss=True)
 
         elif self.dae is not None:
-
-            """
-            with torch.no_grad():
-                dae_batch_sigma = self.unet_trainer.get_batch_sigma() if self.unet_trainer is not None else None
-                latents, ddec_cond, dae_recon_logvars, dae_cycle_loss = self.dae(ms_psd_scaled, audio_embeddings, batch_sigma=dae_batch_sigma)
-
-            if self.unet_trainer is not None:
-                if self.unet_trainer.config.num_loss_buckets > 0:
-                    self.unet_trainer.unet_loss_buckets.log_buckets(bucket_log_loss, dae_batch_sigma)
-            """
 
             with torch.no_grad():
                 latents, ddec_cond, dae_recon_logvars = self.dae(ms_psd_scaled, audio_embeddings, return_target_latents_loss=False)
@@ -297,32 +240,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
                 logs["loss/mss_2d"] = self.mss_2d.mss_loss(ddec_cond, ms_psd_scaled, leak_pow=self.config.mss_2d_leak_pow, leak_max=leak_max)
                 logs["loss_weight/mss_2d"] = self.config.mss_2d_loss_weight
                 logs["loss"] = logs["loss"] + (logs["loss/mss_2d"] / dae_recon_vars_detached + dae_recon_vars_detached.log()) * self.config.mss_2d_loss_weight
-
-            """
-            if self.unet_trainer is not None:
-                if self.trainer.global_step < self.config.unet_loss_start_steps:
-                    unet_loss_weight = self.config.unet_loss_start_weight
-                else:
-                    t = min((self.trainer.global_step - self.config.unet_loss_start_steps) / (self.config.unet_loss_warmup_steps + 1), 1)
-                    unet_loss_weight = self.config.unet_loss_start_weight * (1 - t) + self.config.unet_loss_weight * t
-                logs["loss"] = logs["loss"] + dae_unet_batch_loss * unet_loss_weight
-                logs["loss_weight/dae_unet"] = unet_loss_weight
-            """
-
-            if self.config.use_cycle_loss == True:
-
-                cycle_latents = self.dae_copy.encode(ddec_cond, audio_embeddings, training=False)
-                dae_cycle_loss = torch.nn.functional.mse_loss(cycle_latents, latents.detach(), reduction="none").mean(dim=(1,2,3))
-
-                if self.trainer.global_step < self.config.cycle_loss_start_steps:
-                    cycle_loss_weight = self.config.cycle_loss_start_weight
-                else:
-                    t = min((self.trainer.global_step - self.config.cycle_loss_start_steps) / (self.config.cycle_loss_warmup_steps + 1), 1)
-                    cycle_loss_weight = self.config.cycle_loss_start_weight * (1 - t) + self.config.cycle_loss_weight * t
-
-                logs["loss/dae_cycle"] = dae_cycle_loss.detach()
-                logs["loss"] = logs["loss"] + dae_cycle_loss * cycle_loss_weight / dae_recon_vars_detached + dae_recon_vars_detached.log()
-                logs["loss_weight/dae_cycle"] = cycle_loss_weight
 
             latents_sigreg_loss_weight = self.config.latents_sigreg_loss_weight
             if self.trainer.global_step < self.config.sigreg_loss_warmup_steps:
@@ -421,9 +338,8 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
     def finish_batch(self) -> Optional[dict[str, Union[torch.Tensor, float]]]:
 
         logs = {}
+
         if self.train_ddecp == True:
             logs.update(self.ddecp_trainer.finish_batch())
-        #if self.train_dae == True and self.unet_trainer is not None:
-        #    logs.update(self.unet_trainer.finish_batch())
 
         return logs
