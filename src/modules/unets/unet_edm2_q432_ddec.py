@@ -342,6 +342,9 @@ class UNet(DualDiffusionUNet):
             x_ref = patchify_2d(x_ref, self.psd_freqs_per_freq, 1)
         x_ref = self.conv_x_ref_in(x_ref.to(dtype=torch.bfloat16))
 
+        if align_loss is not None:
+            align_loss.append(align_loss_fn(x_ref))
+            
         # encoder
         skips = []
         for name, block in self.enc.items():
@@ -377,4 +380,5 @@ class UNet(DualDiffusionUNet):
         if align_loss is None:
             return D_x, self.get_sigma_loss_logvar(sigma)
         else:
+            align_loss.append(align_loss.pop(0))
             return D_x, self.get_sigma_loss_logvar(sigma), align_loss

@@ -597,7 +597,7 @@ class LatentStatsTracker(torch.nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
 
         if self.training == True:
-            dx = x.detach().to(dtype=self.mean.dtype)
+            dx = x[:, :self.num_channels].detach().to(dtype=self.mean.dtype)
 
             per_channel_mean = dx.mean(dim=(0,2,3))
             self.mean.lerp_(per_channel_mean, 1. - self.momentum)
