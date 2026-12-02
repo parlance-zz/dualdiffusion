@@ -220,7 +220,10 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
 
         if self.train_dae == True:
 
-            dae_recon_vars_detached = dae_recon_logvars.mean().exp().detach()
+            if dae_recon_logvars is not None:
+                dae_recon_vars_detached = dae_recon_logvars.mean().exp().detach()
+            else:
+                dae_recon_vars_detached = torch.ones(1, device=self.trainer.accelerator.device, dtype=torch.float32)
 
             latents_target_loss_weight = self.config.latents_target_loss_weight
             if self.trainer.global_step < self.config.latents_target_loss_warmup_steps:
