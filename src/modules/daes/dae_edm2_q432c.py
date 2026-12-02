@@ -185,11 +185,11 @@ class Block(torch.nn.Module):
                 else:
                     x = resample_2d(x, "down")
 
-            if get_target_latents == True:
-                return x
-            
             if self.resample_mode != "keep":
                 x = mp_sum(x, y, t=self.downsample_residual_balance.sigmoid())
+                
+            if get_target_latents == True:
+                return x
 
         if self.flavor == "dec":
 
@@ -476,7 +476,9 @@ class DAE(DualDiffusionDAE):
             return latents, ddec_cond, self.get_recon_loss_logvar()
 
     def latents_to_img(self, latents: torch.Tensor, **kwargs) -> ndarray:
-        
+
+        latents = latents[:, :self.config.latent_channels]
+
         if self.config.latent_channels > 8:
             latents = unpatchify_2d(latents, latents.shape[1]//8, 1)            
 
