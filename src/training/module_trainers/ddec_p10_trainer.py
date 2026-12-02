@@ -107,13 +107,17 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
 
         if self.train_dae == True:
 
-            if config.use_ddecp_loss == True and self.train_ddecp == False:
-                self.ddecp = trainer.pipeline.ddecp.to(device=trainer.accelerator.device)
-                self.ddecp.normalize_weights()
-                self.ddecp = self.ddecp.to(dtype=torch.bfloat16)
+            if config.use_ddecp_loss == True:
+                if self.train_ddecp == False:
+                    self.ddecp = trainer.pipeline.ddecp.to(device=trainer.accelerator.device)
+                    self.ddecp.normalize_weights()
+                    self.ddecp = self.ddecp.to(dtype=torch.bfloat16)
 
-                assert self.ddecp.config.last_global_step > 0
-                self.train_ddecp = True
+                    assert self.ddecp.config.last_global_step > 0
+                    self.train_ddecp = True
+                    self.train_ddecp_end_to_end = False
+                else:
+                    self.train_ddecp_end_to_end = True
 
         self.format: MS_MDCT_DualFormat = trainer.pipeline.format.to(self.trainer.accelerator.device)
 
@@ -301,7 +305,7 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
                 target_x_ref = torch.cat((target_x_ref, x_ref_noise), dim=1).detach()
                 error_logvars = dae_recon_logvars
 
-                if self.train_dae == False:
+                if self.train_dae == False or self.train_ddecp_end_to_end == True:
                     target_x_ref = None
                     error_logvars = None
             else:
