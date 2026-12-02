@@ -172,7 +172,7 @@ class Block(torch.nn.Module):
     def forward(self, x: torch.Tensor, emb: torch.Tensor, get_target_latents: bool = False) -> torch.Tensor:
 
         if self.flavor == "enc":
-            if self.resample_mode != "keep" and get_target_latents == False:
+            if self.resample_mode != "keep":
                 y = residual_space_to_channel_avg(x, self.out_channels, factor=2)
 
             if self.conv_skip is not None:
