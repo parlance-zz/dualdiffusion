@@ -62,14 +62,15 @@ def _get_mdct_window_func(mdct_window_func: str) -> callable:
 class MS_MDCT_DualFormatConfig(DualDiffusionFormatConfig):
 
     # raw audio format params
-    sample_rate: int = 32000
-    num_raw_channels: int = 2
-    default_raw_length: int = 131072
-    width_alignment: int    = 8192
+    sample_rate: int        = 32000
+    num_raw_channels: int   = 2
+    default_raw_length: int = 130944
+    width_alignment: int    = 16384
 
     # mdct params
     mdct_psd_exponent: float = 0.25
-    window_len: int = 512
+    mdct_phase_psd_format: Literal["phase", "phase_psd"] = "phase"
+    window_len: int = 256
     window_func: Literal["sin", "kaiser_bessel_derived", "vorbis"] = "vorbis"
 
     @property
@@ -81,9 +82,9 @@ class MS_MDCT_DualFormatConfig(DualDiffusionFormatConfig):
         return self.window_len // 2
         
     # ms psd params
-    ms_psd_t_scale: float = 2.3
-    ms_psd_window_len: int = 1023
-    ms_psd_num_filters: int = 128
+    ms_psd_t_scale: float = 2.26
+    ms_psd_window_len: int = 511
+    ms_psd_num_filters: int = 0
     ms_psd_filter_alpha: Optional[float] = None
     ms_psd_p_real: list[tuple[float, float]] = ( (2,0), (1,1), (-1,1), (0,1) )
     ms_psd_p_imag: list[tuple[float, float]] = ( (0,0), (0,0), ( 0,0), (1,0) )
@@ -102,6 +103,10 @@ class MS_MDCT_DualFormatConfig(DualDiffusionFormatConfig):
     @property
     def ms_psd_num_channels(self) -> int:
         return self.ms_psd_num_layers * self.num_raw_channels + (1 if self.ms_psd_use_center else 0)
+
+    @property
+    def mdct_phase_psd_num_channels(self) -> int:
+        return self.num_raw_channels if self.mdct_phase_psd_format == "phase" else self.num_raw_channels * 2
     
     # mel-spec params    
     mel_spec_config: Optional[MelSpecConfig] = None
@@ -117,7 +122,8 @@ class MS_MDCT_DualFormat(DualDiffusionFormat):
 
         assert int(1/self.config.mdct_psd_exponent) == 1/self.config.mdct_psd_exponent, "mdct_psd_exponent must be the reciprocal of an integer"
         assert len(config.ms_psd_p_real) == len(config.ms_psd_p_imag), "ms_psd_p_real and ms_psd_p_imag must have the same length"
-        
+        assert config.mdct_phase_psd_format in ("phase", "phase_psd"), "mdct_phase_psd_format must be 'phase' or 'phase_psd'"
+
         if config.ms_psd_use_center == True:
             assert config.num_raw_channels > 1
 
@@ -163,10 +169,12 @@ class MS_MDCT_DualFormat(DualDiffusionFormat):
         self.imdct = IMDCT(win_length=config.window_len, window_fn=mdct_window_func)
 
         self.mdct_phase_scale: torch.Tensor
-        #self.mdct_psd_offset: torch.Tensor; self.mdct_psd_scale: torch.Tensor
         self.register_buffer(f"mdct_phase_scale", torch.ones(config.num_frequencies).view(1, 1,-1, 1), persistent=True)
-        #self.register_buffer(f"mdct_psd_offset", torch.zeros(config.num_frequencies).view(1, 1,-1, 1), persistent=True)
-        #self.register_buffer(f"mdct_psd_scale",  torch.ones(config.num_frequencies).view(1, 1,-1, 1),  persistent=True)
+
+        self.mdct_psd_offset: torch.Tensor; self.mdct_psd_scale: torch.Tensor
+        if config.mdct_phase_psd_format == "phase_psd":
+            self.register_buffer(f"mdct_psd_offset", torch.zeros(config.num_frequencies).view(1, 1,-1, 1), persistent=True)
+            self.register_buffer(f"mdct_psd_scale",  torch.ones(config.num_frequencies).view( 1, 1,-1, 1), persistent=True)
         
         self.mdct_mel_density: torch.Tensor
         mdct_hz = (torch.arange(config.num_frequencies) + 0.5) * config.sample_rate / config.window_len
@@ -263,7 +271,7 @@ class MS_MDCT_DualFormat(DualDiffusionFormat):
         raw_crop_width = self.get_raw_crop_width(raw_length=raw_length)
         num_mdct_bins = self.config.num_frequencies
         num_mdct_frames = raw_crop_width // num_mdct_bins + 1
-        return (bsz, self.config.num_raw_channels, num_mdct_bins, num_mdct_frames,)
+        return (bsz, self.config.mdct_phase_psd_num_channels, num_mdct_bins, num_mdct_frames,)
 
     def get_mdct_shape(self, bsz: int = 1, raw_length: Optional[int] = None):
         return self.get_mdct_phase_psd_shape(bsz=bsz, raw_length=raw_length)
@@ -277,35 +285,41 @@ class MS_MDCT_DualFormat(DualDiffusionFormat):
             phase_rotation = torch.exp(2j * torch.pi * torch.rand(_mclt.shape[0], device=_mclt.device)) 
             _mclt *= phase_rotation.view(-1, 1, 1, 1)
 
-        #mdct_psd = _mclt.abs()
-        #mdct_phase = (_mclt.real / mdct_psd.clip(min=1e-20)).clip(min=-1, max=1)
-        mdct_phase = _mclt.real / _mclt.real.abs().pow(1 - self.config.mdct_psd_exponent).clip(min=1e-20)
+        if self.config.mdct_phase_psd_format == "phase_psd":
 
-        #mdct_psd = mdct_psd.pow(self.config.mdct_psd_exponent)
-        #mdct_phase = mdct_phase * mdct_psd
+            mdct_psd = _mclt.abs()
+            mdct_phase = (_mclt.real / mdct_psd.clip(min=1e-20)).clip(min=-1, max=1)
+            mdct_psd = mdct_psd.pow(self.config.mdct_psd_exponent)
+            mdct_phase = mdct_phase * mdct_psd
 
-        mdct_phase = mdct_phase / self.mdct_phase_scale
-        #mdct_psd = (mdct_psd + self.mdct_psd_offset) / self.mdct_psd_scale
+            mdct_phase = mdct_phase / self.mdct_phase_scale
+            mdct_psd = (mdct_psd + self.mdct_psd_offset) / self.mdct_psd_scale
+            mdct_phase_psd = torch.cat((mdct_phase, mdct_psd), dim=1)
+        else:
+            mdct_phase = _mclt.real / _mclt.real.abs().pow(1 - self.config.mdct_psd_exponent).clip(min=1e-20)
 
-        #mdct_phase_psd = torch.cat((mdct_phase, mdct_psd), dim=1)
-        mdct_phase_psd = mdct_phase
+            mdct_phase = mdct_phase / self.mdct_phase_scale
+            mdct_phase_psd = mdct_phase
 
         return mdct_phase_psd
     
     def mdct_phase_psd_to_raw(self, mdct_phase_psd: torch.Tensor) -> torch.Tensor:
 
-        #mdct_phase, mdct_psd = torch.chunk(mdct_phase_psd.float(), 2, dim=1)
-        #mdct_phase = mdct_phase * self.mdct_phase_scale
-        #mdct_psd = mdct_psd * self.mdct_psd_scale - self.mdct_psd_offset
-        mdct_phase = mdct_phase_psd * self.mdct_phase_scale
-
-        #mdct_psd = mdct_psd.clip(min=0).pow(1 / self.config.mdct_psd_exponent - 1)
         recon_exp = int((1 / self.config.mdct_psd_exponent - 1) / 2) * 2 + 1
-        #mdct_psd = mdct_psd.pow(recon_exp)
-        #raw_samples = self.imdct(mdct_phase * mdct_psd).real.contiguous()
 
-        mdct_phase = mdct_phase * mdct_phase.abs().pow(recon_exp)
-        raw_samples = self.imdct(mdct_phase).real.contiguous()
+        if self.config.mdct_phase_psd_format == "phase_psd":
+            mdct_phase, mdct_psd = torch.chunk(mdct_phase_psd.float(), 2, dim=1)
+            mdct_phase = mdct_phase * self.mdct_phase_scale
+            mdct_psd = mdct_psd * self.mdct_psd_scale - self.mdct_psd_offset
+            mdct_psd = mdct_psd.pow(recon_exp)
+            
+            raw_samples = self.imdct(mdct_phase * mdct_psd).real.contiguous()
+        else:
+            mdct_phase = mdct_phase_psd * self.mdct_phase_scale
+            mdct_phase = mdct_phase * mdct_phase.abs().pow(recon_exp)
+
+            raw_samples = self.imdct(mdct_phase).real.contiguous()
+
         return raw_samples
         
     def raw_to_mdct_psd(self, raw_samples: torch.Tensor) -> torch.Tensor:
