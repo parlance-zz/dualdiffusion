@@ -325,7 +325,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
             logs["loss"] = logs["loss"] + logs["loss/ddecp"]
 
             if self.config.use_mss_1d_loss == True:
-                assert ddec_cond is None
                 denoised_mdct_phase_psd = ext_logs["denoised"]
                 logs["loss/mss_1d"] = ddecp_loss_fn_mss(denoised_mdct_phase_psd, mdct_phase_psd)
                 logs["loss"] = logs["loss"] + logs["loss/mss_1d"] * self.config.mss_1d_loss_weight
