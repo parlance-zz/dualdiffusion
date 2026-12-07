@@ -1029,7 +1029,7 @@ class DualDiffusionTrainer:
                 for module_name, ema_manager in zip(self.config.train_modules, self.ema_managers):
                     switched_ema_name = ema_manager.switch_ema()
                     if switched_ema_name is not None:
-                        self.logger.info(f"Loaded train weights for {module_name} from switch EMA: {switched_ema_name}", main_process_only=False)
+                        self.logger.info(f"Loaded train weights for {module_name} from switch EMA: {switched_ema_name} (global step: {self.global_step})", main_process_only=False)
                         self.optimizer.optimizer.zero_momentum()
 
             if self.global_step >= self.config.max_train_steps: break
