@@ -1,10 +1,9 @@
 name: dualdiffusion
 channels:
-  - nvidia
   - conda-forge
 dependencies:
   - python=3.11
-  - nvidia::cuda-toolkit
+  - cuda-toolkit
   - pip
   - numpy
   - librosa       # faster backend for torchaudio i/o
