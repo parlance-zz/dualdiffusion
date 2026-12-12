@@ -38,6 +38,7 @@ import signal
 import threading
 import atexit
 import platform
+import zlib
 
 from tqdm.auto import tqdm
 import torch
@@ -56,7 +57,7 @@ def _get_local_rank_file_paths(file_paths: list[str], world_size: int, rank: int
     
     local_rank_file_paths = []
     for file_path in file_paths:
-        file_hash = hash(os.path.basename(file_path))
+        file_hash = zlib.crc32(os.path.basename(file_path).encode())
         if file_hash % world_size == rank:
             local_rank_file_paths.append(file_path)
     return local_rank_file_paths
