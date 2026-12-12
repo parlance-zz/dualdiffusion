@@ -24,7 +24,6 @@ from utils import config
 
 from typing import Optional, Union, Literal
 from dataclasses import dataclass
-from copy import deepcopy
 from datetime import datetime
 import logging
 import os
@@ -34,9 +33,9 @@ import torchaudio
 import safetensors.torch as safetensors
 
 from pipelines.dual_diffusion_pipeline import DualDiffusionPipeline
-from modules.formats.ms_mdct_dual_2 import MS_MDCT_DualFormat, MS_MDCT_DualFormatConfig
+from modules.formats.ms_mdct_dual_10 import MS_MDCT_DualFormat, MS_MDCT_DualFormatConfig
 from modules.embeddings.embedding import DualDiffusionEmbedding
-from modules.daes.dae import DualDiffusionDAE
+from modules.daes.dae_edm2_q432 import DualDiffusionDAE
 from dataset.dataset_processor import DatasetProcessor, DatasetProcessStage
 from utils.dual_diffusion_utils import (
     get_audio_metadata, load_audio, get_audio_info, dict_str,
@@ -289,11 +288,10 @@ class EncodeProcess(DatasetProcessStage):
             audio = audio.unsqueeze(0)[..., :crop_width]
 
             # prepare dae inputs
-            input_mel_spec = self.format.raw_to_mel_spec(audio)
-            #input_mdct_phase, _ = self.format.raw_to_mdct_phase_psd(audio)
-            #dae_input = torch.cat((input_mdct_phase, input_mel_spec), dim=1).detach().to(dtype=torch.bfloat16)
-            dae_input = input_mel_spec.detach().to(dtype=torch.bfloat16)
-            
+            ms_psd = self.format.raw_to_ms_psd(audio)
+            ms_psd_scaled = self.format.scale_ms_psd(ms_psd)
+            dae_input = ms_psd_scaled
+        
             # finally, encode the latents
             self.logger.debug(f"encoding latents: \"{safetensors_file_path}\"")
 

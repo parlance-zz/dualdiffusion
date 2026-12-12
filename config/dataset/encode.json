@@ -1,5 +1,5 @@
 {
-    "model": "edm2_dae_p4",                // use the format, vae, and embeddings from this model (under $MODELS_PATH)
+    "model": "edm2_dae_p14",                // use the format, vae, and embeddings from this model (under $MODELS_PATH)
     "dae_ema": false,                               // use the specified ema if str, the first ema if true, and no ema if false for latents encoding
     "compile_models": true,                         // compile the vae before encoding
     
@@ -11,5 +11,5 @@
     "audio_embeddings_force_overwrite": false,      // (re)encode and overwrite existing audio embeddings
     "text_embeddings_force_overwrite": false,       // (re)encode and overwrite existing text embeddings
     "embeddings_only": false,                       // only encodes audio/text embeddings and skips latents
-    "ignore_modified_after": null  // if set, ignore files modified after this date (in ISO format, e.g. "2025-01-01T00:00:00")
+    "ignore_modified_after": null  // if set, ignore files modified after this date (in ISO format, e.g. "2026-12-01T00:00:00")
 }

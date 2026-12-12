@@ -7,5 +7,7 @@
   "test_mode": true,                 // disables moving, copying, or writing any changes to files
   "use_fast_scan": true,              // use the linux find tool instead of python's os.walk.
   "write_error_summary_logs": true,   // when the process is completed or aborted write a separate log file for each stage's errors/warnings
-  "verbose": true                     // prints debug logs to stdout
+  "verbose": true,                    // prints debug logs to stdout
+  "world_size": 1,                    // number of processes to use for distributed processing
+  "rank": 0                           // rank of the current process in distributed processing
 }

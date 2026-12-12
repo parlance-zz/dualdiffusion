@@ -48,6 +48,19 @@ from utils.dual_diffusion_utils import (
 )
 
 
+# hash the file base name and use a modulo to assign it to a rank for asynchronous distributed processing
+def _get_local_rank_file_paths(file_paths: list[str], world_size: int, rank: int) -> list[str]:
+
+    if world_size == 1 and rank == 0:
+        return file_paths
+    
+    local_rank_file_paths = []
+    for file_path in file_paths:
+        file_hash = hash(os.path.basename(file_path))
+        if file_hash % world_size == rank:
+            local_rank_file_paths.append(file_path)
+    return local_rank_file_paths
+
 def _process_worker(stage: "DatasetProcessStage", rank: int,
         cuda_device: Optional[str], finish_event: Event) -> None:
 
@@ -404,6 +417,8 @@ class DatasetProcessorConfig:
     use_fast_scan: bool             = True       # use the linux find tool instead of python's os.walk.
     write_error_summary_logs: bool  = True       # when the process is completed or aborted write a separate log file for each stage's errors/warnings
     verbose: bool                   = False      # prints debug logs to stdout
+    world_size: int                 = 1          # number of processes to use for distributed processing
+    rank: int                       = 0          # rank of the current process in distributed processing
 
 class DatasetProcessor:
     
@@ -491,6 +506,8 @@ class DatasetProcessor:
         if scan_paths is not None:
             logger.info(f"Process scan path(s): {scan_paths}")
         #logger.info(f"Multiprocessing sharing strategy: {mp.get_sharing_strategy()}")
+
+        logger.info(f"Distributed World Size: {self.config.world_size} Rank: {self.config.rank}")
 
         # 3 second chance to abort if force overwrite is enabled
         if self.config.force_overwrite == True and self.config.test_mode == False:
@@ -596,12 +613,17 @@ class DatasetProcessor:
             if scan_paths is not None:
                 for scan_path in scan_paths:
                     if self.config.use_fast_scan == True:
-                        input_queues[0].put([{"scan_path": scan_path, "file_path": file_path}
-                                                for file_path in find_files(scan_path)])
+                        file_paths = find_files(scan_path)
+                        local_rank_file_paths = _get_local_rank_file_paths(file_paths, self.config.world_size, self.config.rank)
                     else:
+                        file_paths: list[str] = []
                         for root, _, files in os.walk(scan_path):
                             for file in files:
-                                input_queues[0].put({"scan_path": scan_path, "file_path": os.path.join(root, file)})
+                                file_paths.append(os.path.join(root, file))
+
+                        local_rank_file_paths = _get_local_rank_file_paths(file_paths, self.config.world_size, self.config.rank)
+
+                    input_queues[0].put([{"scan_path": scan_path, "file_path": file_path} for file_path in local_rank_file_paths])
                     
             # wait for each stage to finish
             total_errors = 0; total_warnings = 0
