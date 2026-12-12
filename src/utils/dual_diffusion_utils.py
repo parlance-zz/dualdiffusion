@@ -77,6 +77,8 @@ def init_cuda(default_device: Optional[torch.device] = None) -> None:
         #torch.backends.cuda.allow_fp16_bf16_reduction_math_sdp(True) # improves perf by ~2.5%, seems stable
         #torch.backends.cuda.matmul.allow_tf32 = False
         #torch.backends.cudnn.allow_tf32 = False
+
+        torch._dynamo.config.specialize_float = True # enabled for pytorch dynamic compiled shape bug around - Dec 12/2026
         torch.backends.cuda.allow_fp16_bf16_reduction_math_sdp(False)
 
         torch.backends.fp32_precision = "ieee"
@@ -89,7 +91,7 @@ def init_cuda(default_device: Optional[torch.device] = None) -> None:
         torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction = False
 
         torch.backends.cuda.cufft_plan_cache[0].max_size = 250 # avoid cufft memory leak
-        torch.backends.cudnn.benchmark = True
+        torch.backends.cudnn.benchmark = False #True # disable benchmark by default for pytorch dynamic compiled shape bug around - Dec 12/2026
         
         if default_device is not None:
             torch.cuda.set_device(default_device)

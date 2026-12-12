@@ -91,6 +91,40 @@ def resample_2d(
     elif mode == "down_up":
         return torch.nn.functional.interpolate(x, scale_factor=(1/ratio, ratio), mode="area").to(x.dtype)
     elif mode == "keep_down":
+        return torch.nn.functional.avg_pool2d(x, kernel_size=(1, ratio), stride=(1, ratio)) # changes for pytorch dynamic compiled shape bug workaround - Dec 12/2026
+    elif mode == "keep_up":
+        return x.repeat_interleave(ratio, dim=-1)
+    elif mode == "down_keep":
+        return torch.nn.functional.avg_pool2d(x, kernel_size=(ratio, 1), stride=(ratio, 1))
+    elif mode == "up_keep":
+        return x.repeat_interleave(ratio, dim=-2)
+    else:
+        raise ValueError(f"Invalid mode: {mode}")
+
+""" # deprecated due to pytorch dynamic compiled shape bug
+def old_resample_2d(
+    x: torch.Tensor,
+    mode: Literal[
+        "keep", "down", "up", "up_down", "down_up",
+        "keep_down", "keep_up", "down_keep", "up_keep"
+    ] = "keep",
+    ratio: int = 2,
+) -> torch.Tensor:
+
+    if not isinstance(ratio, int) or ratio < 1:
+        raise ValueError(f"ratio must be a positive int, got {ratio}")
+
+    if mode == "keep":
+        return x
+    elif mode == "down":
+        return torch.nn.functional.avg_pool2d(x, kernel_size=ratio, stride=ratio)
+    elif mode == "up":
+        return torch.nn.functional.interpolate(x, scale_factor=ratio, mode="nearest").to(x.dtype)
+    elif mode == "up_down":
+        return torch.nn.functional.interpolate(x, scale_factor=(ratio, 1/ratio), mode="area").to(x.dtype)
+    elif mode == "down_up":
+        return torch.nn.functional.interpolate(x, scale_factor=(1/ratio, ratio), mode="area").to(x.dtype)
+    elif mode == "keep_down":
         return torch.nn.functional.interpolate(x, scale_factor=(1, 1/ratio), mode="area").to(x.dtype)
     elif mode == "keep_up":
         return torch.nn.functional.interpolate(x, scale_factor=(1, ratio), mode="area").to(x.dtype)
@@ -100,6 +134,7 @@ def resample_2d(
         return torch.nn.functional.interpolate(x, scale_factor=(ratio, 1), mode="area").to(x.dtype)
     else:
         raise ValueError(f"Invalid mode: {mode}")
+"""
 
 def resample_3d(x: torch.Tensor, mode: Literal["keep", "down", "up"] = "keep") -> torch.Tensor:
 
