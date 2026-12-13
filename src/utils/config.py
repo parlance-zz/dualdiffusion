@@ -181,7 +181,7 @@ def _jsonify(obj: Any, path: Optional[str] = None) -> dict:
 def save_config(config: Any, path: str) -> None:
     save_json(_jsonify(config, path), path, copy_on_write=True)
 
-load_dotenv(override=True)
+#load_dotenv(override=True)
 
 CONFIG_PATH = os.getenv("CONFIG_PATH")
 MODELS_PATH = os.getenv("MODELS_PATH")
