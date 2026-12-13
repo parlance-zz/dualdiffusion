@@ -43,20 +43,20 @@ from modules.formats.format import DualDiffusionFormat
 @dataclass
 class UNetConfig(DualDiffusionUNetConfig):
 
-    in_channels:  int = 32
-    out_channels: int = 32
-    in_channels_emb: int = 0
+    in_channels:  int = 8
+    out_channels: int = 8
+    in_channels_emb: int = 1024
     
-    in_num_freqs: int = 8
+    in_num_freqs: int = 24
 
     model_channels: int  = 256                # Base multiplier for the number of channels.
     logvar_channels: int = 192               # Number of channels for training uncertainty estimation.
     channel_mult: list[int]    = (1,2,3,4)     # Per-resolution multipliers for the number of channels.
-    double_midblock: bool      = False
+    double_midblock: bool      = True
     midblock_attn: bool        = True
-    channel_mult_noise: Optional[int] = 2    # Multiplier for noise embedding dimensionality.
-    channel_mult_emb: Optional[int]   = 2    # Multiplier for final embedding dimensionality.
-    channels_per_head: int    = 128          # Number of channels per attention head.
+    channel_mult_noise: Optional[int] = 4    # Multiplier for noise embedding dimensionality.
+    channel_mult_emb: Optional[int]   = 4    # Multiplier for final embedding dimensionality.
+    channels_per_head: int    = 64          # Number of channels per attention head.
     num_layers_per_block: int = 3            # Number of resnet blocks per resolution.
     label_balance: float      = 0.5          # Balance between noise embedding (0) and class embedding (1).
     concat_balance: float     = 0.5          # Balance between skip connections (0) and main path (1).
@@ -64,7 +64,7 @@ class UNetConfig(DualDiffusionUNetConfig):
     attn_balance: float       = 0.3          # Balance between main branch (0) and self-attention (1).
     attn_levels: list[int]    = (3,)         # List of resolution levels to use self-attention.
     mlp_multiplier: int    = 2               # Multiplier for the number of channels in the MLP.
-    mlp_groups: int        = 8               # Number of groups for the MLPs.
+    mlp_groups: int        = 2               # Number of groups for the MLPs.
     emb_linear_groups: int = 1
 
 class Block(torch.nn.Module):
@@ -215,7 +215,7 @@ class UNet(DualDiffusionUNet):
             cout = channels
 
             if level == 0:
-                self.enc[f"conv_in"] = MPConv(cin, cout, kernel=(3,3))
+                self.enc[f"conv_in"] = MPConv(cin, cout, kernel=(3,3), bias=True)
             else:
                 self.enc[f"block{level}_down"] = Block(level, cin, cout, cemb, num_freqs,
                     use_attention=level in config.attn_levels, flavor="enc", resample_mode="down", **block_kwargs)
