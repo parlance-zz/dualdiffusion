@@ -101,6 +101,8 @@ class DAE_Config(DualDiffusionDAEConfig):
     emb_linear_groups: int = 1
     add_pixel_norm: bool   = False
 
+    latents_rescale: Optional[float] = None
+
     num_recon_logvars: int = 1
 
     #unet: Optional[UNetConfig] = None
@@ -285,7 +287,7 @@ class DAE(DualDiffusionDAE):
         self.num_levels = len(config.channel_mult_dec)
         self.downsample_ratio = 2 ** (self.num_levels - 1)
         assert config.in_num_freqs % self.downsample_ratio == 0
-        self.num_latent_freqs = config.in_num_freqs // self.downsample_ratio
+        self.num_latent_freqs = self.get_num_latent_freqs()
 
         assert config.in_psd_freqs % config.in_num_freqs == 0
         self.psd_freqs_per_freq = config.in_psd_freqs // config.in_num_freqs
@@ -389,6 +391,18 @@ class DAE(DualDiffusionDAE):
         #else:
         #    self.unet = None
 
+    def get_num_latent_freqs(self) -> int:
+
+        num_downsamples = self.num_levels - 1
+        height = self.config.in_num_freqs
+
+        for i in range(1, num_downsamples + 1):
+            retained = height // (i + 1)
+            remaining = height - retained
+            height = retained + remaining // 2
+        
+        return height
+
     def get_embeddings(self, emb_in: torch.Tensor) -> torch.Tensor:
         if self.emb_label is not None:
             return mp_silu(self.emb_label(normalize(emb_in).to(device=self.device, dtype=self.dtype)))
@@ -405,7 +419,7 @@ class DAE(DualDiffusionDAE):
                         mel_spec_shape[3] // 2 ** (self.num_levels-1))
             else:
                 return (mel_spec_shape[0], self.config.latent_channels,
-                        mel_spec_shape[2] // self.psd_freqs_per_freq // 2 ** (self.num_levels-1),
+                        self.num_latent_freqs,
                         mel_spec_shape[3] // 2 ** (self.num_levels-1))
         else:
             raise ValueError(f"Invalid sample shape: {mel_spec_shape}")
@@ -462,8 +476,11 @@ class DAE(DualDiffusionDAE):
             
         if training == False:
             assert self.training == False
-            latents = self.latents_stats_tracker.remove_mean(latents, mode="per_channel")
-            latents = self.latents_stats_tracker.unscale(latents, mode="per_channel")
+            #latents = self.latents_stats_tracker.remove_mean(latents, mode="per_channel")
+            #latents = self.latents_stats_tracker.unscale(latents, mode="per_channel")
+            
+            if self.config.latents_rescale is not None:
+                latents = latents / self.config.latents_rescale
 
         return latents
 
@@ -473,8 +490,12 @@ class DAE(DualDiffusionDAE):
         
         if training == False:
             assert self.training == False
-            x = self.latents_stats_tracker.rescale(x, mode="per_channel")
-            x = self.latents_stats_tracker.add_mean(x, mode="per_channel")
+            
+            if self.config.latents_rescale is not None:
+                x = x * self.config.latents_rescale
+
+            #x = self.latents_stats_tracker.rescale(x, mode="per_channel")
+            #x = self.latents_stats_tracker.add_mean(x, mode="per_channel")
             
             if self.config.use_normalize_latents == True:
                 x = normalize(x.float(), dim=1 if self.config.use_latents_pixel_norm == True else None)
