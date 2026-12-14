@@ -499,6 +499,12 @@ class DatasetProcessor:
         logger.addHandler(log_handler)
         logger.info("")
 
+        try:
+            import socket
+            logger.info(f"HOSTNAME: {socket.gethostname()}")
+        except Exception as e:
+            logger.warning(f"Failed to get hostname: {e}")
+        
         logger.info(f"SRC_PATH: {config.SRC_PATH}")
         logger.info(f"MODELS_PATH: {config.MODELS_PATH}")
         logger.info(f"CONFIG_PATH: {config.CONFIG_PATH}")
