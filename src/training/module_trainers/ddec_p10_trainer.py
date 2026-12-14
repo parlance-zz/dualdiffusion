@@ -160,6 +160,10 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
             self.logger.info("Using random stereo augmentation")
         else: self.logger.info("Random stereo augmentation is disabled")
 
+        if self.dae is not None and config.ddecp_edge_crop > 0:
+            assert config.ddecp_edge_crop % self.dae.downsample_ratio == 0
+            self.dae_edge_crop = config.ddecp_edge_crop // self.dae.downsample_ratio
+
     @torch.no_grad()
     def init_batch(self, validation: bool = False) -> Optional[dict[str, Union[torch.Tensor, float]]]:
         
@@ -198,12 +202,14 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
 
         if self.train_dae == True:
 
-            latents, ddec_cond, dae_recon_logvars, target_latents_loss = self.trainer.get_ddp_module(self.dae)(ms_psd_scaled, audio_embeddings, return_target_latents_loss=True)
+            latents, ddec_cond, dae_recon_logvars, target_latents_loss = self.trainer.get_ddp_module(self.dae)(
+                ms_psd_scaled, audio_embeddings, edge_crop=self.dae_edge_crop, return_target_latents_loss=True)
 
         elif self.dae is not None:
 
             with torch.no_grad():
-                latents, ddec_cond, dae_recon_logvars = self.dae(ms_psd_scaled, audio_embeddings, return_target_latents_loss=False)
+                latents, ddec_cond, dae_recon_logvars = self.dae(
+                    ms_psd_scaled, audio_embeddings, edge_crop=self.dae_edge_crop, return_target_latents_loss=False)
                 target_latents_loss = None
         else:
             latents = ddec_cond = dae_recon_logvars = target_latents_loss = None
@@ -221,6 +227,11 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
                 "io_stats_dae/ddec_cond_mean": ddec_cond.mean(dim=(1,2,3)).detach()
             })
 
+        if self.config.ddecp_edge_crop > 0: # avoid issues caused by mdct reflect padding and random cropped LDM training
+            mdct_phase_psd = mdct_phase_psd[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
+            ms_psd = ms_psd[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
+            ms_psd_scaled = ms_psd_scaled[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
+            
         if self.train_dae == True:
 
             if dae_recon_logvars is not None:
@@ -319,13 +330,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
                 ddecp_x_ref = torch.cat((ddecp_x_ref, torch.randn_like(ddecp_x_ref)), dim=1).detach()
                 target_x_ref = None
                 error_logvars = None
-
-            if self.config.ddecp_edge_crop > 0: # avoid issues caused by mdct reflect padding and random cropped LDM training
-                mdct_phase_psd = mdct_phase_psd[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
-                if ddecp_x_ref is not None:
-                    ddecp_x_ref = ddecp_x_ref[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
-                if target_x_ref is not None:
-                    target_x_ref = target_x_ref[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
 
             ddecp_logs, ext_logs = self.ddecp_trainer.train_batch(
                 mdct_phase_psd, audio_embeddings, ref_samples=ddecp_x_ref,
