@@ -45,7 +45,7 @@ import torch
 import torch.multiprocessing as mp
 
 from utils.dual_diffusion_utils import (
-    init_logging, init_cuda, get_available_torch_devices, find_files
+    init_logging, init_cuda, get_available_torch_devices, find_files, dict_str
 )
 
 
@@ -498,6 +498,14 @@ class DatasetProcessor:
         logger.setLevel(logging.DEBUG)
         logger.addHandler(log_handler)
         logger.info("")
+
+        logger.info(f"SRC_PATH: {config.SRC_PATH}")
+        logger.info(f"MODELS_PATH: {config.MODELS_PATH}")
+        logger.info(f"CONFIG_PATH: {config.CONFIG_PATH}")
+        logger.info(f"DEBUG_PATH: {config.DEBUG_PATH}")
+        logger.info(f"DATASET_PATH: {config.DATASET_PATH}")
+        logger.info(f"CLAP_MODEL1_PATH: {config.CLAP_MODEL1_PATH}")
+        logger.info(f"CLAP_MODEL2_PATH: {config.CLAP_MODEL2_PATH}")
 
         # fast scan is only supported on linux
         if self.config.use_fast_scan == True and platform.system() != "Linux":

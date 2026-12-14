@@ -230,6 +230,7 @@ class EncodeProcess(DatasetProcessStage):
             self.logger.error(f"Error: DAE has not been trained, unable to encode latents. Aborting...")
             exit(1)
 
+        self.logger.info(f"DAE Config:\n{dict_str(self.dae.config.__dict__)}")
         self.dae = self.dae.to(dtype=torch.bfloat16)
         if self.process_config.compile_models == True:
             self.dae.compile(fullgraph=True, dynamic=True)
