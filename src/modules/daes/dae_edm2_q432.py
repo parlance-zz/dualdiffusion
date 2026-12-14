@@ -561,19 +561,13 @@ class DAE(DualDiffusionDAE):
 
         return latents
         
-    def forward(self, samples: torch.Tensor, audio_embeddings: torch.Tensor, edge_crop: Optional[int] = None, return_target_latents_loss: bool = False) -> tuple[torch.Tensor, ...]:
+    def forward(self, samples: torch.Tensor, audio_embeddings: torch.Tensor, edge_crop: int = 0, return_target_latents_loss: bool = False) -> tuple[torch.Tensor, ...]:
         
         dae_embeddings = self.get_embeddings(audio_embeddings)
         latents = self.encode(samples, dae_embeddings, training=True)
 
-        if edge_crop is not None:
-            latents = latents[..., edge_crop:-edge_crop]
-
         if return_target_latents_loss == True:
             target_latents = self.get_target_latents(samples)
-
-            if edge_crop is not None:
-                target_latents = target_latents[..., edge_crop:-edge_crop]
 
             target_latents = target_latents.lerp(target_latents.detach(), 0.5)
             target_latents_loss = torch.nn.functional.mse_loss(latents, target_latents, reduction="none").mean(dim=(1,2,3))
@@ -613,6 +607,9 @@ class DAE(DualDiffusionDAE):
         """
 
         ddec_cond = self.decode(latents, dae_embeddings, training=True)
+
+        if edge_crop > 0:
+            ddec_cond = ddec_cond[..., edge_crop:-edge_crop]
 
         if return_target_latents_loss == True:
             return latents, ddec_cond, self.get_recon_loss_logvar(), target_latents_loss

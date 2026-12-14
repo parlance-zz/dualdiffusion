@@ -160,10 +160,6 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
             self.logger.info("Using random stereo augmentation")
         else: self.logger.info("Random stereo augmentation is disabled")
 
-        if self.dae is not None and config.ddecp_edge_crop > 0:
-            assert config.ddecp_edge_crop % self.dae.downsample_ratio == 0
-            self.dae_edge_crop = config.ddecp_edge_crop // self.dae.downsample_ratio
-
     @torch.no_grad()
     def init_batch(self, validation: bool = False) -> Optional[dict[str, Union[torch.Tensor, float]]]:
         
@@ -203,13 +199,13 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
         if self.train_dae == True:
 
             latents, ddec_cond, dae_recon_logvars, target_latents_loss = self.trainer.get_ddp_module(self.dae)(
-                ms_psd_scaled, audio_embeddings, edge_crop=self.dae_edge_crop, return_target_latents_loss=True)
+                ms_psd_scaled, audio_embeddings, edge_crop=self.config.ddecp_edge_crop, return_target_latents_loss=True)
 
         elif self.dae is not None:
 
             with torch.no_grad():
                 latents, ddec_cond, dae_recon_logvars = self.dae(
-                    ms_psd_scaled, audio_embeddings, edge_crop=self.dae_edge_crop, return_target_latents_loss=False)
+                    ms_psd_scaled, audio_embeddings, edge_crop=self.config.ddecp_edge_crop, return_target_latents_loss=False)
                 target_latents_loss = None
         else:
             latents = ddec_cond = dae_recon_logvars = target_latents_loss = None
