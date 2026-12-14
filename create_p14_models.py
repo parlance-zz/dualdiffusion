@@ -23,8 +23,8 @@ from modules.daes.dae_edm2_q432 import DAE, DAE_Config
 #unet_cfg = UNetConfig()
 
 #unet_cfg=None
-
 seed = int("f0e772f6a051ff0a", 16)
+
 serial = seed_and_get_module_serial_num(seed)
 dae = DAE(DAE_Config(latents_img_brightness=1, latents_img_contrast=1, latents_img_saturation=1.5, latents_img_gamma=1.7))
 
@@ -38,7 +38,7 @@ if input("Save module? (y/n) ").lower() == 'y':
 
 
 from modules.unets.unet_edm2_q432_ddec import UNet, UNetConfig
-serial = seed_and_get_module_serial_num()
+serial = seed_and_get_module_serial_num(seed)
 ddecp = UNet(UNetConfig())
 ddecp.config.serial_num = serial
 print_module_info(ddecp, "ddecp")
@@ -50,7 +50,7 @@ if input("Save module? (y/n) ").lower() == 'y':
 
 """
 from modules.unets.unet_edm2_q432_ddec import UNet, UNetConfig
-serial = seed_and_get_module_serial_num()
+serial = seed_and_get_module_serial_num(seed)
 ddecm = UNet(UNetConfig())
 ddecm.config.serial_num = serial
 print_module_info(ddecm, "ddecm")
@@ -62,12 +62,12 @@ if input("Save module? (y/n) ").lower() == 'y':
 
 
 from modules.unets.unet_edm2_p6 import UNet, UNetConfig
-unet = UNet(UNetConfig(num_layers_per_block=18))
+unet = UNet(UNetConfig())
 
 #from modules.unets.unet_edm2_q432 import UNet, UNetConfig
 #unet = UNet(UNetConfig())
 
-serial = seed_and_get_module_serial_num()
+serial = seed_and_get_module_serial_num(seed)
 unet.config.serial_num = serial
 print_module_info(unet, "unet")
 

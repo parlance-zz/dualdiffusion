@@ -74,7 +74,7 @@ class UNetConfig(DualDiffusionUNetConfig):
     label_balance: float      = 0.5          # Balance between noise embedding (0) and class embedding (1).
     balance_logits_offset: float = -4
     conv0_kernel_size: int = 3
-    conv1_kernel_size: int = 3
+    conv1_kernel_size: int = 1
     mlp_multiplier: int    = 3               # Multiplier for the number of channels in the MLP.
     mlp_groups: int        = 32              # Number of groups for the MLPs.
     emb_linear_groups: int = 32

@@ -77,6 +77,7 @@ class DiffusionDecoder_Trainer_Config(ModuleTrainerConfig):
     mss_2d_leak_steps: int    = 500
     
     use_ddecp_loss: bool = True,
+    ddecp_edge_crop: int = 0
 
     random_stereo_augmentation: bool = False
     random_phase_augmentation: bool  = False
@@ -147,6 +148,8 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
             if self.config.random_phase_augmentation == True:
                 self.logger.info("Using random phase augmentation")
             else: self.logger.info("Random phase augmentation is disabled")
+
+            self.logger.info(f"DDEC-P edge crop: {self.config.ddecp_edge_crop}")
 
             if config.use_mss_1d_loss == True:
                 self.logger.info(f"MSS-1D loss weight: {self.config.mss_1d_loss_weight} (cepstrum loss weight: {self.config.mss_1d_cepstrum_loss_weight})")
@@ -316,6 +319,13 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
                 ddecp_x_ref = torch.cat((ddecp_x_ref, torch.randn_like(ddecp_x_ref)), dim=1).detach()
                 target_x_ref = None
                 error_logvars = None
+
+            if self.config.ddecp_edge_crop > 0: # avoid issues caused by mdct reflect padding and random cropped LDM training
+                mdct_phase_psd = mdct_phase_psd[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
+                if ddecp_x_ref is not None:
+                    ddecp_x_ref = ddecp_x_ref[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
+                if target_x_ref is not None:
+                    target_x_ref = target_x_ref[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
 
             ddecp_logs, ext_logs = self.ddecp_trainer.train_batch(
                 mdct_phase_psd, audio_embeddings, ref_samples=ddecp_x_ref,
