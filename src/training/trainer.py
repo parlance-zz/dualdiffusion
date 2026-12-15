@@ -120,6 +120,7 @@ class OptimizerConfig:
 
     muon_param_patterns: list[str] = ("*",)
     adam_param_patterns: list[str] = ("*gain*", "*balance*", "*logvar*", "*fourier*", "*emb_label_unconditional*", "*emb_noise*", "*bias*")
+    exclude_param_patterns: list[str] = ()
     muon_learning_rate_multiplier: float = 50
     muon_momentum_beta: float = 0.95
     muon_weight_decay: float = 0.
@@ -175,6 +176,7 @@ class DualDiffusionTrainerConfig:
     force_checkpoint_at_steps: Optional[list[int]] = None
 
     activation_memory_budget: Optional[float] = None
+    enable_cudnn_benchmark: bool        = True
     enable_bf16_reduction_in_sdp: bool  = False
     enable_anomaly_detection: bool      = False
     enable_model_compilation: bool      = True
@@ -354,6 +356,8 @@ class DualDiffusionTrainer:
 
         if self.config.enable_debug_mode == True:
             torch.backends.cudnn.benchmark = False
+        else:
+            torch.backends.cudnn.benchmark = self.config.enable_cudnn_benchmark
             
         if self.config.activation_memory_budget is not None:
             self.logger.info(f"Using activation memory budget: {self.config.activation_memory_budget}")
@@ -508,13 +512,25 @@ class DualDiffusionTrainer:
                 
     def init_optimizer(self) -> None:
         
-        muon_params = []; adam_params = []
+        muon_params = []; adam_params = []; excluded_params = []
+        muon_param_names = []; adam_param_names = []; excluded_param_names = []
+        
         if len(self.config.optimizer.muon_param_patterns) == 0:
 
             opt_cls = torch.optim.AdamW
 
-            for module in self.modules:
-                adam_params.extend(module.parameters())
+            for module, module_name in zip(self.modules, self.config.train_modules):
+
+                for name, param in module.named_parameters():
+                    name = f"{module_name}.{name}"
+
+                    if any(fnmatch(name, pattern) for pattern in self.config.optimizer.exclude_param_patterns):
+                        excluded_params.append(param)
+                        excluded_param_names.append(name)
+                        continue
+
+                    adam_params.append(param)
+                    adam_param_names.append(name)
 
             self.optimizer = torch.optim.AdamW(
                 adam_params,
@@ -535,11 +551,16 @@ class DualDiffusionTrainer:
                 self.logger.error("Import error: Unable to import muon and len(muon_param_patterns) > 0")
                 exit(1)
 
-            muon_param_names = []; adam_param_names = []
             for module, module_name in zip(self.modules, self.config.train_modules):
 
                 for name, param in module.named_parameters():
                     name = f"{module_name}.{name}"
+
+                    if any(fnmatch(name, pattern) for pattern in self.config.optimizer.exclude_param_patterns):
+                        excluded_params.append(param)
+                        excluded_param_names.append(name)
+                        continue
+
                     muon_param = (any(fnmatch(name, pattern) for pattern in self.config.optimizer.muon_param_patterns) and
                                 (not any(fnmatch(name, pattern) for pattern in self.config.optimizer.adam_param_patterns)))
                     
@@ -553,9 +574,6 @@ class DualDiffusionTrainer:
                     else:
                         adam_params.append(param)
                         adam_param_names.append(name)
-
-            self.logger.info(f"Muon  parameters: {muon_param_names}")
-            self.logger.info(f"AdamW parameters: {adam_param_names}")
 
             param_groups = [
                 {
@@ -575,8 +593,12 @@ class DualDiffusionTrainer:
             self.optimizer = SingleDeviceNorMuonWithAuxAdam(param_groups)
             self.use_muon = True
 
+        self.logger.info(f"Muon  parameters: {muon_param_names}")
+        self.logger.info(f"AdamW parameters: {adam_param_names}")
+        self.logger.info(f"Excluded parameters: {excluded_param_names}")
+        
         self.logger.info(f"Using {opt_cls.__name__} optimizer with learning rate {self.config.lr_schedule.learning_rate}")
-        self.logger.info(f"  AdamW param count: {len(adam_params)} Muon param count: {len(muon_params)}")
+        self.logger.info(f"  AdamW param count: {len(adam_params)} Muon param count: {len(muon_params)} Excluded param count: {len(excluded_params)}")
         if self.use_muon == True:
             self.logger.info(f"  Muon learning rate multiplier: {self.config.optimizer.muon_learning_rate_multiplier}")
             self.logger.info(f"  Muon momentum: {self.config.optimizer.muon_momentum_beta} weight decay: {self.config.optimizer.muon_weight_decay}")
