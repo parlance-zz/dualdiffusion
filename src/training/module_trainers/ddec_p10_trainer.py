@@ -224,9 +224,22 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
             })
 
         if self.config.ddecp_edge_crop > 0: # avoid issues caused by mdct reflect padding and random cropped LDM training
-            mdct_phase_psd = mdct_phase_psd[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
-            ms_psd = ms_psd[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
-            ms_psd_scaled = ms_psd_scaled[..., self.config.ddecp_edge_crop:-self.config.ddecp_edge_crop]
+
+            def _crop_edges3(x: torch.Tensor, crop: int) -> torch.Tensor:
+
+                assert x.shape[0] >= 3
+                assert x.shape[-1] >= crop * 4
+
+                a,b,c = x.chunk(3, dim=0)
+                a = a[..., 2*crop:]
+                b = b[..., :-2*crop]
+                c = c[..., crop:-crop]
+
+                return torch.cat((a,b,c), dim=0)
+            
+            mdct_phase_psd = _crop_edges3(mdct_phase_psd, self.config.ddecp_edge_crop)
+            ms_psd = _crop_edges3(ms_psd, self.config.ddecp_edge_crop)
+            ms_psd_scaled = _crop_edges3(ms_psd_scaled, self.config.ddecp_edge_crop)
             
         if self.train_dae == True:
 

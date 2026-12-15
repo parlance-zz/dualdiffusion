@@ -43,6 +43,18 @@ from modules.mp_tools import LatentStatsTracker, MPConv, mp_silu, mp_sum, normal
 from utils.resample import FilteredDownsample2D
 
 
+def _crop_edges3(x: torch.Tensor, crop: int) -> torch.Tensor:
+
+    assert x.shape[0] >= 3
+    assert x.shape[-1] >= crop * 4
+
+    a,b,c = x.chunk(3, dim=0)
+    a = a[..., 2*crop:]
+    b = b[..., :-2*crop]
+    c = c[..., crop:-crop]
+
+    return torch.cat((a,b,c), dim=0)
+
 def residual_space_to_channel_avg(x: torch.Tensor, out_channels: int, factor: int = 2, p_axis: str = "h") -> torch.Tensor:
     in_channels = x.shape[1]
     assert in_channels * factor**2 % out_channels == 0
@@ -557,7 +569,7 @@ class DAE(DualDiffusionDAE):
         latents = latents.float()
 
         latents = latents - latents.mean(dim=(0,2,3), keepdim=True)
-        latents = latents / (latents.std(dim=(0,2,3), keepdim=True) + 1e-4)
+        latents = latents / (latents.std(dim=(0,2,3), keepdim=True) + 1e-10)
 
         return latents
         
@@ -566,17 +578,15 @@ class DAE(DualDiffusionDAE):
         dae_embeddings = self.get_embeddings(audio_embeddings)
         latents = self.encode(samples, dae_embeddings, training=True)
 
-        if edge_crop > 0:
-            latents = latents[..., edge_crop // self.downsample_ratio:-edge_crop // self.downsample_ratio]
-
         if return_target_latents_loss == True:
             target_latents = self.get_target_latents(samples)
 
-            if edge_crop > 0:
-                target_latents = target_latents[..., edge_crop // self.downsample_ratio:-edge_crop // self.downsample_ratio]
-
             target_latents = target_latents.lerp(target_latents.detach(), 0.5)
             target_latents_loss = torch.nn.functional.mse_loss(latents, target_latents, reduction="none").mean(dim=(1,2,3))
+
+        if edge_crop > 0:
+            assert edge_crop % self.downsample_ratio == 0
+            latents = _crop_edges3(latents, edge_crop // self.downsample_ratio)
 
         """
         if batch_sigma is not None:
