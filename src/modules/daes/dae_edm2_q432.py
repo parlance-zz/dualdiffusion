@@ -80,7 +80,7 @@ class DAE_Config(DualDiffusionDAEConfig):
     use_1d_latents: bool = False
     use_latents_pixel_norm: bool = False
     use_normalize_latents: bool = False
-    latents_noise_floor: Optional[float] = 0.08
+    latents_noise_floor: Optional[float] = 0.07
     use_filtered_downsample: bool = False
 
     in_num_freqs: int = 128
@@ -566,8 +566,14 @@ class DAE(DualDiffusionDAE):
         dae_embeddings = self.get_embeddings(audio_embeddings)
         latents = self.encode(samples, dae_embeddings, training=True)
 
+        if edge_crop > 0:
+            latents = latents[..., edge_crop // self.downsample_ratio:-edge_crop // self.downsample_ratio]
+
         if return_target_latents_loss == True:
             target_latents = self.get_target_latents(samples)
+
+            if edge_crop > 0:
+                target_latents = target_latents[..., edge_crop // self.downsample_ratio:-edge_crop // self.downsample_ratio]
 
             target_latents = target_latents.lerp(target_latents.detach(), 0.5)
             target_latents_loss = torch.nn.functional.mse_loss(latents, target_latents, reduction="none").mean(dim=(1,2,3))
@@ -607,9 +613,6 @@ class DAE(DualDiffusionDAE):
         """
 
         ddec_cond = self.decode(latents, dae_embeddings, training=True)
-
-        if edge_crop > 0:
-            ddec_cond = ddec_cond[..., edge_crop:-edge_crop]
 
         if return_target_latents_loss == True:
             return latents, ddec_cond, self.get_recon_loss_logvar(), target_latents_loss
