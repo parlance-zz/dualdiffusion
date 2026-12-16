@@ -48,10 +48,11 @@ def _crop_edges3(x: torch.Tensor, crop: int) -> torch.Tensor:
     assert x.shape[0] >= 3
     assert x.shape[-1] >= crop * 4
 
-    a,b,c = x.chunk(3, dim=0)
-    a = a[..., 2*crop:]
-    b = b[..., :-2*crop]
-    c = c[..., crop:-crop]
+    chk_sz = x.shape[0] // 3
+
+    a = x[:chk_sz, ..., crop*2:]
+    b = x[chk_sz:chk_sz*2, ..., :-crop*2]
+    c = x[chk_sz*2:, ..., crop:-crop]
 
     return torch.cat((a,b,c), dim=0)
 
