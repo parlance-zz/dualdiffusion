@@ -78,6 +78,7 @@ class DiffusionDecoder_Trainer_Config(ModuleTrainerConfig):
     
     use_ddecp_loss: bool = True,
     ddecp_edge_crop: int = 0
+    pre_crop: int = 0
 
     random_stereo_augmentation: bool = False
     random_phase_augmentation: bool  = False
@@ -159,6 +160,7 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
         if self.config.random_stereo_augmentation == True:
             self.logger.info("Using random stereo augmentation")
         else: self.logger.info("Random stereo augmentation is disabled")
+        self.logger.info(f"Pre-crop: {self.config.pre_crop}")
 
     @torch.no_grad()
     def init_batch(self, validation: bool = False) -> Optional[dict[str, Union[torch.Tensor, float]]]:
@@ -186,6 +188,12 @@ class DiffusionDecoder_Trainer(ModuleTrainer):
         mdct_phase_psd = self.format.raw_to_mdct_phase_psd(raw_samples, random_phase_augmentation=self.config.random_phase_augmentation)
         ms_psd = self.format.raw_to_ms_psd(raw_samples).detach()
         ms_psd_scaled = self.format.scale_ms_psd(ms_psd).detach()
+
+        if self.config.pre_crop > 0:
+            pre_crop = self.config.pre_crop
+            mdct_phase_psd = mdct_phase_psd[..., pre_crop:-pre_crop]
+            ms_psd = ms_psd[..., pre_crop:-pre_crop]
+            ms_psd_scaled = ms_psd_scaled[..., pre_crop:-pre_crop]
 
         logs.update({
             "io_stats/mdct_phase_psd_msq": mdct_phase_psd.pow(2).mean(dim=(1,2,3)),
