@@ -98,7 +98,7 @@ class TrainLogger():
 
 @dataclass
 class LRScheduleConfig:
-    lr_schedule: Literal["edm2", "constant", "edm2_smooth"] = "edm2_smooth"
+    lr_schedule: Literal["edm2", "constant", "edm2_smooth", "linear"] = "edm2_smooth"
     learning_rate: float     = 2e-2
     lr_warmup_steps: int     = 150
     lr_reference_steps: int  = 150
@@ -743,6 +743,24 @@ class DualDiffusionTrainer:
                 if current_step < scaled_lr_warmup_steps:
                     return current_step / scaled_lr_warmup_steps
                 return 1.
+
+        elif self.config.lr_schedule.lr_schedule == "linear":
+
+            def lr_schedule(current_step: int) -> float:
+                
+                lr = 1.
+                if current_step < scaled_lr_warmup_steps:
+                    lr *= current_step / scaled_lr_warmup_steps
+
+                decay_steps = scaled_lr_reference_steps - scaled_lr_warmup_steps
+                t = (current_step - scaled_lr_warmup_steps) / decay_steps
+                t = min(max(t, 0.), 1.)
+
+                lr *= 1. - t
+
+                lr = max(lr, self.config.lr_schedule.min_learning_rate / self.config.lr_schedule.learning_rate)
+
+                return lr
 
         else:
             raise ValueError(f"Unsupported learning rate schedule: {self.config.lr_schedule.lr_schedule}")
