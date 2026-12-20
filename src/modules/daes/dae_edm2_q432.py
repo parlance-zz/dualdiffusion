@@ -43,6 +43,13 @@ from modules.mp_tools import LatentStatsTracker, MPConv, mp_silu, mp_sum, normal
 from utils.resample import FilteredDownsample2D
 
 
+class MPConvTimeReflect(MPConv):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return super().forward(torch.nn.functional.pad(x, pad=(1,1,0,0), mode="reflect"))
+
 def _crop_edges3(x: torch.Tensor, crop: int) -> torch.Tensor:
 
     assert x.shape[0] >= 3
@@ -115,6 +122,7 @@ class DAE_Config(DualDiffusionDAEConfig):
     add_pixel_norm: bool   = False
 
     latents_rescale: Optional[float] = None
+    latents_reflect_pad: bool = False
 
     num_recon_logvars: int = 1
 
@@ -363,8 +371,11 @@ class DAE(DualDiffusionDAE):
             with torch.no_grad():
                 self.conv_latents_in.weight.copy_(torch.linalg.pinv(self.conv_latents_out.weight.data[:, :, 0, 0])[:, :, None, None])
         else:
-            self.conv_latents_out = MPConv(enc_channels[-1], config.latent_channels, kernel=(3,3))
-            self.conv_latents_in = MPConv(config.latent_channels, dec_channels[-1], kernel=(3,3), bias=True)
+            latents_conv_cls = MPConv if config.latents_reflect_pad == False else MPConvTimeReflect
+            latents_conv_padding = (1,0) if config.latents_reflect_pad == True else None
+
+            self.conv_latents_out: MPConv = latents_conv_cls(enc_channels[-1], config.latent_channels, kernel=(3,3), padding=latents_conv_padding)
+            self.conv_latents_in: MPConv = latents_conv_cls(config.latent_channels, dec_channels[-1], kernel=(3,3), bias=True, padding=latents_conv_padding)
 
         if config.use_normalize_latents == False:
             self.latents_out_gain = torch.nn.Parameter(torch.ones([]))
