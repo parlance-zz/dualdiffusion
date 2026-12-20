@@ -771,7 +771,9 @@ class DualDiffusionTrainer:
             def lr_schedule(current_step: int) -> float:
 
                 if current_step < scaled_lr_warmup_steps:
-                    return current_step / scaled_lr_warmup_steps
+
+                    t = current_step / scaled_lr_warmup_steps
+                    return float(1 - (math.cos(t * math.pi) + 1) * 0.5)
 
                 else:
 
