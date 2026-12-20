@@ -98,7 +98,7 @@ class TrainLogger():
 
 @dataclass
 class LRScheduleConfig:
-    lr_schedule: Literal["edm2", "constant", "edm2_smooth", "linear"] = "edm2_smooth"
+    lr_schedule: Literal["edm2", "constant", "edm2_smooth", "linear", "cos"] = "edm2_smooth"
     learning_rate: float     = 2e-2
     lr_warmup_steps: int     = 150
     lr_reference_steps: int  = 150
@@ -728,13 +728,17 @@ class DualDiffusionTrainer:
         elif self.config.lr_schedule.lr_schedule == "edm2":
 
             def lr_schedule(current_step: int) -> float:
+
                 lr = 1.
+
                 if current_step < scaled_lr_warmup_steps:
                     lr *= current_step / scaled_lr_warmup_steps
+
                 if current_step > scaled_lr_reference_steps:
                     lr /= (current_step / scaled_lr_reference_steps) ** self.config.lr_schedule.lr_decay_exponent
                     lr = max(lr * self.config.lr_schedule.learning_rate,
                         self.config.lr_schedule.min_learning_rate) / self.config.lr_schedule.learning_rate
+                
                 return lr
             
         elif self.config.lr_schedule.lr_schedule == "constant":
@@ -748,20 +752,37 @@ class DualDiffusionTrainer:
 
             def lr_schedule(current_step: int) -> float:
                 
-                lr = 1.
                 if current_step < scaled_lr_warmup_steps:
-                    lr *= current_step / scaled_lr_warmup_steps
+                    return current_step / scaled_lr_warmup_steps
 
-                decay_steps = scaled_lr_reference_steps - scaled_lr_warmup_steps
-                t = (current_step - scaled_lr_warmup_steps) / decay_steps
-                t = min(max(t, 0.), 1.)
+                else:
 
-                lr *= 1. - t
+                    decay_steps = scaled_lr_reference_steps - scaled_lr_warmup_steps
+                    t = (current_step - scaled_lr_warmup_steps) / decay_steps
+                    t = min(max(t, 0.), 1.)
 
-                lr = max(lr, self.config.lr_schedule.min_learning_rate / self.config.lr_schedule.learning_rate)
+                    min_lr = self.config.lr_schedule.min_learning_rate / self.config.lr_schedule.learning_rate
+                    lr = (1. - t) * (1. - min_lr) + min_lr
 
-                return lr
+                    return max(lr, min_lr)
 
+        elif self.config.lr_schedule.lr_schedule == "cos":
+
+            def lr_schedule(current_step: int) -> float:
+
+                if current_step < scaled_lr_warmup_steps:
+                    return current_step / scaled_lr_warmup_steps
+
+                else:
+
+                    decay_steps = scaled_lr_reference_steps - scaled_lr_warmup_steps
+                    t = (current_step - scaled_lr_warmup_steps) / decay_steps
+                    t = min(max(t, 0.), 1.)
+
+                    min_lr = self.config.lr_schedule.min_learning_rate / self.config.lr_schedule.learning_rate
+                    lr = float((math.cos(t * math.pi) + 1) * 0.5 * (1. - min_lr) + min_lr)
+
+                    return max(lr, min_lr)
         else:
             raise ValueError(f"Unsupported learning rate schedule: {self.config.lr_schedule.lr_schedule}")
 
