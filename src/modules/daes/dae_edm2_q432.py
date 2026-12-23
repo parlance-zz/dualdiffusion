@@ -593,7 +593,7 @@ class DAE(DualDiffusionDAE):
         if return_target_latents_loss == True:
             target_latents = self.get_target_latents(samples)
 
-            target_latents = target_latents.lerp(target_latents.detach(), 0.5)
+            #target_latents = target_latents.lerp(target_latents.detach(), 0.5)
             target_latents_loss = torch.nn.functional.mse_loss(latents, target_latents, reduction="none").mean(dim=(1,2,3))
 
         if edge_crop > 0:
